@@ -151,7 +151,9 @@ def generate_agent_app_html(req: AgentAppGenerateRequest) -> GeneratedAppResult:
         extended_system_prompt += "\n\n" + "\n\n".join(skill_texts)
 
     # 2. 如果配置了 Tools，将工具列表说明也融入 System Prompt
-    tools_list = [t.model_dump() if hasattr(t, "model_dump") else t for t in (req.tools or [])]
+    tools_list = [t.model_dump() if hasattr(t, "model_dump") else dict(t) for t in (req.tools or [])]
+    # 公开静态页面不能包含管理端提供的任何自定义请求头/凭据。
+    tools_list = [{**tool, "headers": {}} for tool in tools_list]
     if tools_list:
         tools_desc = "\n".join([f"- 工具标识: {t.get('name')}, 说明: {t.get('description')}, 请求方式: {t.get('method')} {t.get('endpoint')}" for t in tools_list])
         extended_system_prompt += f"\n\n【可用工具集 Tools】\n你拥有以下外部 API 与工具调用支持：\n{tools_desc}\n当用户需要执行这些操作时，请输出明确对应的 JSON 参数供系统执行。"
@@ -164,7 +166,7 @@ def generate_agent_app_html(req: AgentAppGenerateRequest) -> GeneratedAppResult:
     skills_json = json.dumps(req.skills or [], ensure_ascii=False)
     mcp_servers_json = json.dumps([m.model_dump() if hasattr(m, "model_dump") else m for m in (req.mcp_servers or [])], ensure_ascii=False)
     default_n8n_endpoint = f"{settings.N8N_BASE_URL.rstrip('/')}/api/v1/workflows"
-    default_n8n_key = settings.N8N_API_KEY
+    # 生成的 HTML 为公开资源，不嵌入服务端 API 密钥。
 
     html_code = f"""<!DOCTYPE html>
 <html lang="zh-CN" class="dark">
@@ -585,7 +587,7 @@ def generate_agent_app_html(req: AgentAppGenerateRequest) -> GeneratedAppResult:
         if (defaultTool && defaultTool.headers && defaultTool.headers['X-N8N-API-KEY']) {{
           apiKey = defaultTool.headers['X-N8N-API-KEY'];
         }} else {{
-          apiKey = '{default_n8n_key}';
+          apiKey = '';
         }}
       }}
 

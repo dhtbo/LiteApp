@@ -156,7 +156,7 @@ cp .env.example .env
 ```
 根据需要修改 `.env` 中的参数，如管理员密码：
 ```env
-ADMIN_PASSWORD=admin888
+ADMIN_PASSWORD=<自行设置强随机密码>
 DATA_DIR=./data
 DEFAULT_OPENAI_BASE_URL=https://api.openai.com/v1
 DEFAULT_OPENAI_API_KEY=sk-xxxx
@@ -278,6 +278,14 @@ LiteApp 提供了符合 Model Context Protocol 规范的 MCP 服务，可直接�
 - 在支持 HTTP/SSE 的 MCP 客户端中填入该 URL 即可直连。
 
 ---
+
+## 🔐 上线前安全配置
+
+- 必须自行设置强随机 `ADMIN_PASSWORD`；未配置时管理接口拒绝访问。旧的示例密码不应继续使用。
+- 已在源码与前端发现历史 n8n 密钥暴露：**立即到 n8n 服务端吊销并重发该密钥**，同时排查访问日志与既有公开生成页面；移除当前代码中的副本并不能令已泄漏的密钥失效。
+- 远程 MCP 默认关闭（`ENABLE_REMOTE_MCP=false`）。需要启用时只在受信任网络、经反向代理鉴权后开放；本地 stdio MCP 也应仅授权可信客户端。
+- 管理员代理默认无可访问目标。确有需求时将可信公网 HTTPS 主机写入 `AGENT_PROXY_ALLOWED_HOSTS`（逗号分隔，不含协议或端口），不要放宽至内网或通配符；服务端检查解析地址，但 DNS 重绑定仍应通过出站网络策略阻断。跨域来源仅在 `CORS_ALLOWED_ORIGINS` 显式配置。
+- 生成的静态应用及历史版本是公开内容，不应写入密钥。公开 AI 对话端点仍可能产生费用，应在网关实施速率限制、配额和审计，并限制可信来源。
 
 ## 🔐 安全防御深度说明
 

@@ -12,6 +12,8 @@ def generate_admin_token(password: str) -> str:
     :param password: 输入的管理员密码
     :returns: 十六进制哈希 Token
     """
+    if not settings.ADMIN_PASSWORD:
+        raise RuntimeError("未配置 ADMIN_PASSWORD，管理员操作已禁用")
     secret = settings.ADMIN_PASSWORD.encode("utf-8")
     return hmac.new(secret, password.encode("utf-8"), hashlib.sha256).hexdigest()
 
@@ -22,7 +24,7 @@ def verify_admin_password(password: str) -> bool:
     :param password: 用户输入的密码
     :returns: 是否匹配
     """
-    return hmac.compare_digest(password, settings.ADMIN_PASSWORD)
+    return bool(settings.ADMIN_PASSWORD) and hmac.compare_digest(password, settings.ADMIN_PASSWORD)
 
 async def verify_admin_token(
     x_admin_token: Optional[str] = Header(None, alias="X-Admin-Token"),
@@ -35,6 +37,9 @@ async def verify_admin_token(
     :raises HTTPException: 401 状态码，当令牌无效或缺失时
     :returns: 验证通过返回 True
     """
+    if not settings.ADMIN_PASSWORD:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="管理员密码未配置")
+
     token = x_admin_token
     if not token and authorization:
         parts = authorization.split()
@@ -49,12 +54,9 @@ async def verify_admin_token(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # NOTE: 支持直接传入明文密码或由后端生成的 HMAC 签名 Token，保障多端灵活接入
+    # 仅接受登录获取的签名令牌，不允许在请求头中反复传输明文密码。
     expected_token = generate_admin_token(settings.ADMIN_PASSWORD)
-    is_valid_plain = hmac.compare_digest(token, settings.ADMIN_PASSWORD)
-    is_valid_hmac = hmac.compare_digest(token, expected_token)
-
-    if not (is_valid_plain or is_valid_hmac):
+    if not hmac.compare_digest(token, expected_token):
         logger.warning("鉴权拦截：管理员凭证错误")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

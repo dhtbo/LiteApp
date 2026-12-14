@@ -11,14 +11,12 @@ from app.core.config import settings
 
 client = TestClient(app)
 
-def test_system_config_endpoints():
-    # 1. 未登录读取配置（公开字段）
+def test_system_config_endpoints(monkeypatch):
+    # 不修改本地真实 .env
+    monkeypatch.setattr("app.api.system._update_env_file", lambda *_: None)
+    # 1. 未登录读取配置被拦截
     res = client.get("/api/system/config")
-    assert res.status_code == 200
-    data = res.json()
-    assert "n8n_base_url" in data
-    assert "n8n_api_key" in data
-    assert data["n8n_base_url"].startswith("http")
+    assert res.status_code == 401
 
     # 2. 未登录修改配置被拦截
     unauth_res = client.post("/api/system/config", json={
@@ -32,7 +30,13 @@ def test_system_config_endpoints():
     assert login_res.status_code == 200
     token = login_res.json()["token"]
 
-    # 4. 管理员保存新配置
+    headers = {"X-Admin-Token": token}
+    # 4. 管理员读取时密钥脱敏
+    data = client.get("/api/system/config", headers=headers).json()
+    assert data["n8n_base_url"].startswith("http")
+    assert data["n8n_api_key"] == ""
+
+    # 5. 管理员保存新配置
     save_res = client.post(
         "/api/system/config",
         json={
@@ -45,7 +49,10 @@ def test_system_config_endpoints():
     save_data = save_res.json()
     assert save_data["n8n_base_url"] == "https://ai.ljcode.cn"
 
-    # 5. 再次读取确认更新
-    res_after = client.get("/api/system/config")
+    assert save_data["n8n_api_key"] == ""
+
+    # 6. 再次读取确认更新、密钥仍不回传
+    res_after = client.get("/api/system/config", headers=headers)
     assert res_after.status_code == 200
     assert res_after.json()["n8n_base_url"] == "https://ai.ljcode.cn"
+    assert res_after.json()["n8n_api_key"] == ""

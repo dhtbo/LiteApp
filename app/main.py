@@ -37,13 +37,14 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# 允许跨域
+# 默认仅同源访问；跨域部署时显式配置允许的来源。
+allowed_origins = [origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=allowed_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "X-Admin-Token", "Authorization"],
 )
 
 # 注册 API 路由
@@ -55,9 +56,9 @@ app.include_router(generator.router)
 app.include_router(forms.router)
 app.include_router(system.router)
 
-# 挂载 MCP (Model Context Protocol) SSE 传输服务端点
-# 允许外部 Claude / Cursor / 智能体通过 http://<host>:<port>/mcp/sse 直连
-app.mount("/mcp", mcp.sse_app())
+# 远程 MCP 可发布/删除应用，仅允许运维在可信网络显式启用。
+if settings.ENABLE_REMOTE_MCP:
+    app.mount("/mcp", mcp.sse_app())
 
 @app.get("/api/mcp/info", tags=["MCP 协议生态"])
 async def get_mcp_info(request: Request) -> dict:
@@ -66,7 +67,7 @@ async def get_mcp_info(request: Request) -> dict:
     """
     base_url = str(request.base_url).rstrip("/")
     return {
-        "status": "ready",
+        "status": "ready" if settings.ENABLE_REMOTE_MCP else "disabled",
         "name": "LiteApp MCP Server",
         "protocol": "Model Context Protocol (MCP)",
         "version": "1.0.0",
@@ -119,7 +120,7 @@ async def health_check() -> dict:
         "status": "healthy",
         "service": "LiteApp Studio",
         "database": "connected",
-        "mcp_sse": "mounted",
+        "mcp_sse": "mounted" if settings.ENABLE_REMOTE_MCP else "disabled",
         "sites_dir_exists": settings.sites_path.exists(),
     }
 

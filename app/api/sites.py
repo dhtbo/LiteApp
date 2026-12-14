@@ -86,5 +86,6 @@ async def serve_site_file(app_slug: str, file_path: str = "") -> Response:
             "Cache-Control": "public, max-age=60",
             # 允许在主站 iframe 中同源沙箱内嵌入运行
             "X-Frame-Options": "SAMEORIGIN",
+            "Content-Security-Policy": "sandbox allow-scripts allow-forms allow-modals allow-popups",
         }
     )

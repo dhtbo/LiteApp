@@ -57,8 +57,10 @@ def publish_static_app(
 
     # 检查是否配置了远程 API 模式 (当 MCP 客户端运行在外部机器，目标为远程 LiteApp 实例)
     remote_url = os.getenv("LITEAPP_REMOTE_URL", "").strip().rstrip("/")
-    remote_token = os.getenv("LITEAPP_ADMIN_TOKEN", "").strip() or settings.ADMIN_PASSWORD
+    remote_token = os.getenv("LITEAPP_ADMIN_TOKEN", "").strip()
     if remote_url:
+        if not remote_token:
+            raise ValueError("远程 MCP 发布须配置 LITEAPP_ADMIN_TOKEN")
         return _publish_to_remote_liteapp(
             remote_url=remote_url,
             remote_token=remote_token,

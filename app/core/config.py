@@ -8,7 +8,11 @@ class Settings(BaseSettings):
     """
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    ADMIN_PASSWORD: str = "admin888"
+    # 无凭据时拒绝管理员操作；部署时必须通过环境变量设置强密码。
+    ADMIN_PASSWORD: str = ""
+    ENABLE_REMOTE_MCP: bool = False
+    AGENT_PROXY_ALLOWED_HOSTS: str = ""
+    CORS_ALLOWED_ORIGINS: str = ""
     DATA_DIR: str = os.getenv("DATA_DIR", str(Path(__file__).resolve().parent.parent.parent / "data"))
     DEFAULT_OPENAI_BASE_URL: str = "https://api.openai.com/v1"
     DEFAULT_OPENAI_API_KEY: str = ""
@@ -19,7 +23,7 @@ class Settings(BaseSettings):
 
     # NOTE: n8n 工作流引擎与开放 API 集成配置
     N8N_BASE_URL: str = "https://ai.ljcode.cn"
-    N8N_API_KEY: str = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyODY0ZDgxZS0xNzdiLTRmOTMtYTY5ZC1jYTBiNTRlMTE5ZWMiLCJpc3MiOiJuOG4iLCJqdGkiOiJhNzkyYzFhMy05M2E5LTRhOWMtOTRjNy0xMzFkYTVlY2NjMTUiLCJpYXQiOjE3OTMxNzU0OTAsImF1ZCI6InB1YmxpYy1hcGkifQ.HwI8LMd9ef7p-lPkQUGwahm185wIPub5RygeEFw9PEI"
+    N8N_API_KEY: str = ""
 
     @property
     def data_path(self) -> Path:

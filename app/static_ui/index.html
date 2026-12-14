@@ -809,7 +809,7 @@
                   <iframe 
                     ref="sandboxFrame" 
                     class="w-full h-full border-0"
-                    sandbox="allow-scripts allow-modals allow-forms allow-same-origin allow-popups"
+                    sandbox="allow-scripts allow-modals allow-forms allow-popups"
                   ></iframe>
 
                   <!-- 未生成代码时的友好占位 -->
@@ -2806,14 +2806,13 @@
         const addToolToAgent = () => {
           if (!agentForm.value.tools) agentForm.value.tools = [];
           const baseUrl = (systemConfig.value.n8n_base_url || 'https://ai.ljcode.cn').replace(/\/$/, '');
-          const apiKey = systemConfig.value.n8n_api_key || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyODY0ZDgxZS0xNzdiLTRmOTMtYTY5ZC1jYTBiNTRlMTE5ZWMiLCJpc3MiOiJuOG4iLCJqdGkiOiJhNzkyYzFhMy05M2E5LTRhOWMtOTRjNy0xMzFkYTVlY2NjMTUiLCJpYXQiOjE3OTMxNzU0OTAsImF1ZCI6InB1YmxpYy1hcGkifQ.HwI8LMd9ef7p-lPkQUGwahm185wIPub5RygeEFw9PEI';
           agentForm.value.tools.push({
             name: `tool_${Date.now()}`,
             label: '创建 n8n 工作流',
             description: '通过 n8n API 创建并激活自动化工作流',
             endpoint: `${baseUrl}/api/v1/workflows`,
             method: 'POST',
-            headers: { 'X-N8N-API-KEY': apiKey },
+            headers: {},
             payload_template: ''
           });
           nextTick(() => lucide.createIcons());
@@ -2898,7 +2897,7 @@
                   description: '将生成的工作流 JSON 推送到用户的私有 n8n 实例',
                   endpoint: 'https://ai.ljcode.cn/api/v1/workflows',
                   method: 'POST',
-                  headers: { 'X-N8N-API-KEY': 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyODY0ZDgxZS0xNzdiLTRmOTMtYTY5ZC1jYTBiNTRlMTE5ZWMiLCJpc3MiOiJuOG4iLCJqdGkiOiJhNzkyYzFhMy05M2E5LTRhOWMtOTRjNy0xMzFkYTVlY2NjMTUiLCJpYXQiOjE3OTMxNzU0OTAsImF1ZCI6InB1YmxpYy1hcGkifQ.HwI8LMd9ef7p-lPkQUGwahm185wIPub5RygeEFw9PEI' },
+                  headers: {},
                   payload_template: ''
                 }
               ],
@@ -4049,18 +4048,19 @@ generateApp();`;
         // ================= 模块 5: 全局系统与 n8n 配置 =================
         const systemConfig = ref({
           n8n_base_url: 'https://ai.ljcode.cn',
-          n8n_api_key: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyODY0ZDgxZS0xNzdiLTRmOTMtYTY5ZC1jYTBiNTRlMTE5ZWMiLCJpc3MiOiJuOG4iLCJqdGkiOiJhNzkyYzFhMy05M2E5LTRhOWMtOTRjNy0xMzFkYTVlY2NjMTUiLCJpYXQiOjE3OTMxNzU0OTAsImF1ZCI6InB1YmxpYy1hcGkifQ.HwI8LMd9ef7p-lPkQUGwahm185wIPub5RygeEFw9PEI'
+          n8n_api_key: ''
         });
         const isSavingSystemConfig = ref(false);
         const isTestingN8n = ref(false);
 
         const fetchSystemConfig = async () => {
           try {
-            const res = await fetch('/api/system/config');
+            if (!isAdmin.value) return;
+            const res = await fetch('/api/system/config', { headers: { 'X-Admin-Token': adminToken.value } });
             if (res.ok) {
               const data = await res.json();
               if (data.n8n_base_url) systemConfig.value.n8n_base_url = data.n8n_base_url;
-              if (data.n8n_api_key) systemConfig.value.n8n_api_key = data.n8n_api_key;
+              // API Key 不由后端回传；空输入表示保持已保存的密钥。
             }
           } catch (e) {
             console.error('获取系统配置失败:', e);
@@ -4089,7 +4089,8 @@ generateApp();`;
             if (res.ok) {
               showToast('全局配置保存成功', 'success');
               if (data.n8n_base_url) {
-                systemConfig.value = { ...data };
+                systemConfig.value.n8n_base_url = data.n8n_base_url;
+                systemConfig.value.n8n_api_key = '';
               }
             } else {
               showToast(data.detail || '保存失败', 'error');
@@ -4102,6 +4103,7 @@ generateApp();`;
         };
 
         const testN8nConnection = async () => {
+          if (!isAdmin.value) { openLoginModal(); return; }
           if (!systemConfig.value.n8n_base_url) {
             showToast('请先填写 n8n Base URL', 'info');
             return;
@@ -4115,7 +4117,7 @@ generateApp();`;
             }
             const res = await fetch('/api/agent/proxy-call', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: { 'Content-Type': 'application/json', 'X-Admin-Token': adminToken.value },
               body: JSON.stringify({
                 url: target,
                 endpoint: target,

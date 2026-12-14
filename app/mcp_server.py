@@ -8,7 +8,6 @@ import sys
 import json
 from typing import Optional, Dict, Any
 from mcp.server.fastmcp import FastMCP
-from mcp.server.transport_security import TransportSecuritySettings
 
 from app.service import mcp_service
 
@@ -18,10 +17,7 @@ mcp = FastMCP(
     instructions="LiteApp 静态微应用托管与发布平台 MCP 服务。提供一键发布独立单页静态微应用 (HTML/CSS/JS)、查询应用列表、获取源码进行二次迭代等能力。",
 )
 
-# 允许外部反向代理与公网域名访问 SSE 端点，关闭默认的 Host 严格校验以避免 421 Misdirected Request
-mcp.settings.transport_security = TransportSecuritySettings(
-    enable_dns_rebinding_protection=False
-)
+# 保留 MCP 默认的 Host / DNS rebinding 防护；远程入口由部署层鉴权。
 
 @mcp.tool(
     name="publish_static_app",

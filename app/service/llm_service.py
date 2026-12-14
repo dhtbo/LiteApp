@@ -500,7 +500,7 @@ async def generate_agent_suite_with_ai(
                     "endpoint": f"{settings.N8N_BASE_URL.rstrip('/')}/api/v1/workflows",
                     "method": "POST",
                     "headers": {
-                        "X-N8N-API-KEY": settings.N8N_API_KEY,
+                        # 密钥不得随生成方案返回给客户端；由管理员在可信服务端配置。
                         "Content-Type": "application/json"
                     },
                     "parameters_schema": {

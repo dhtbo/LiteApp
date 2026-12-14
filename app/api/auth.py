@@ -11,6 +11,8 @@ async def login(req: LoginRequest) -> LoginResponse:
     """
     输入管理员密码获取鉴权 Token
     """
+    if not settings.ADMIN_PASSWORD:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="管理员密码未配置")
     if not verify_admin_password(req.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

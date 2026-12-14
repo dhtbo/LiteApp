@@ -1,4 +1,8 @@
 import httpx
+import ipaddress
+import socket
+from urllib.parse import urlsplit
+from app.core.config import settings
 from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
@@ -27,6 +31,26 @@ from app.service.llm_service import (
 from app.core.logger import logger
 
 router = APIRouter(prefix="", tags=["大模型与AI工作台"])
+
+def validate_proxy_target(target_url: str) -> None:
+    """代理只允许管理员配置的 HTTPS 主机，禁止开放式 SSRF。"""
+    try:
+        parsed = urlsplit(target_url)
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="代理目标未被允许")
+    allowed = {host.strip().lower() for host in settings.AGENT_PROXY_ALLOWED_HOSTS.split(",") if host.strip()}
+    if (parsed.scheme != "https" or not hostname or parsed.username or parsed.password
+            or hostname.lower() not in allowed or port not in (None, 443)):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="代理目标未被允许")
+    try:
+        addresses = socket.getaddrinfo(hostname, 443, type=socket.SOCK_STREAM)
+        if not addresses or any(not ipaddress.ip_address(item[4][0]).is_global for item in addresses):
+            raise ValueError("目标解析到非公网地址")
+    except (OSError, ValueError):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="代理目标地址不可用")
+
 
 def model_to_provider_response(m: LLMProviderModel) -> LLMProviderResponse:
     """
@@ -219,20 +243,20 @@ async def ai_generate_agent_suite(
 @router.post("/api/agent/proxy-call", summary="智能体第三方 API 安全代理调用 (绕过浏览器跨域)")
 async def agent_api_proxy_call(
     req: AgentProxyCallRequest,
+    _: bool = Depends(verify_admin_token),
 ) -> Any:
     """
     为智能体单页微应用提供安全可靠的外部 REST API 代理中继
     """
     target_url = req.url.strip()
-    if not target_url.startswith(("http://", "https://")):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="非法的请求目标 URL 地址，只支持 HTTP/HTTPS 协议")
+    validate_proxy_target(target_url)
 
     method = (req.method or "POST").upper()
     headers = {k: v for k, v in (req.headers or {}).items() if k.lower() not in {"host", "content-length"}}
     
     timeout = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=30.0)
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=True) as client:
             if method == "GET":
                 res = await client.get(target_url, headers=headers)
             elif method == "POST":
@@ -305,89 +329,4 @@ async def ai_stream_agent_chat(
             "X-Accel-Buffering": "no",
         }
     )
-
-@router.post("/api/ai/generate-field", response_model=FieldAIGenerateResponse, summary="输入框单字段 AI 智能扩写与生成")
-async def ai_generate_field(
-    req: FieldAIGenerateRequest,
-    _: bool = Depends(verify_admin_token),
-) -> FieldAIGenerateResponse:
-    """
-    针对提示词、简介、标题等字段提供智能生成与润色
-    """
-    provider = None
-    if req.provider_id:
-        provider = llm_repo.get_provider_by_id(req.provider_id)
-    content = await generate_field_with_ai(
-        field_type=req.field_type,
-        context=req.context,
-        provider=provider
-    )
-    return FieldAIGenerateResponse(field_type=req.field_type, content=content, generated_content=content)
-
-@router.post("/api/ai/generate-agent-suite", response_model=AgentSuiteGenerateResponse, summary="根据简要概念一键 AI 生成整套智能体配置")
-async def ai_generate_agent_suite(
-    req: FieldAIGenerateRequest,
-    _: bool = Depends(verify_admin_token),
-) -> AgentSuiteGenerateResponse:
-    """
-    输入一句话（如 '生成n8n工作流并调用API发布的助手'），一键生成标题、图标、角色设定、欢迎语、推荐提问、Skills与Tools
-    """
-    provider = None
-    if req.provider_id:
-        provider = llm_repo.get_provider_by_id(req.provider_id)
-    data = await generate_agent_suite_with_ai(
-        context=req.context,
-        provider=provider
-    )
-    return AgentSuiteGenerateResponse(**data)
-
-@router.post("/api/agent/proxy-call", summary="智能体第三方 API 安全代理调用 (绕过浏览器跨域)")
-async def agent_api_proxy_call(
-    req: AgentProxyCallRequest,
-) -> Any:
-    """
-    为智能体单页微应用提供安全可靠的外部 REST API 代理中继
-    """
-    target_url = req.url.strip()
-    if not target_url.startswith(("http://", "https://")):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="非法的请求目标 URL 地址，只支持 HTTP/HTTPS 协议")
-
-    method = (req.method or "POST").upper()
-    headers = {k: v for k, v in (req.headers or {}).items() if k.lower() not in {"host", "content-length"}}
-    
-    timeout = httpx.Timeout(connect=10.0, read=30.0, write=10.0, pool=30.0)
-    try:
-        async with httpx.AsyncClient(timeout=timeout, verify=False) as client:
-            if method == "GET":
-                res = await client.get(target_url, headers=headers)
-            elif method == "POST":
-                res = await client.post(target_url, headers=headers, json=req.payload)
-            elif method == "PUT":
-                res = await client.put(target_url, headers=headers, json=req.payload)
-            elif method == "DELETE":
-                res = await client.delete(target_url, headers=headers)
-            else:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"不支持的 HTTP 方法: {method}")
-
-            # 尝试返回 JSON
-            try:
-                body_json = res.json()
-                return {
-                    "status_code": res.status_code,
-                    "is_json": True,
-                    "data": body_json,
-                }
-            except Exception:
-                return {
-                    "status_code": res.status_code,
-                    "is_json": False,
-                    "text": res.text[:2000],
-                }
-    except Exception as e:
-        logger.error(f"代理请求外部 API 失败: url={target_url}, err={e}")
-        return {
-            "status_code": 500,
-            "error": True,
-            "message": f"代理请求失败: {str(e)}",
-        }
 

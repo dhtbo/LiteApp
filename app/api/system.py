@@ -32,13 +32,13 @@ def _update_env_file(key: str, value: str) -> None:
         pass
 
 @router.get("/config", response_model=SystemConfigResponse, summary="获取系统全局集成配置")
-async def get_system_config() -> SystemConfigResponse:
+async def get_system_config(_: bool = Depends(verify_admin_token)) -> SystemConfigResponse:
     """
     获取当前系统的外部集成配置（如 n8n 地址与 API Key）
     """
     return SystemConfigResponse(
         n8n_base_url=settings.N8N_BASE_URL,
-        n8n_api_key=settings.N8N_API_KEY
+        n8n_api_key=""  # 读取和保存响应都不回传密钥
     )
 
 @router.post("/config", response_model=SystemConfigResponse, summary="更新系统全局集成配置 (管理员权限)")
@@ -53,11 +53,11 @@ async def update_system_config(
         new_url = req.n8n_base_url.strip().rstrip("/")
         settings.N8N_BASE_URL = new_url
         _update_env_file("N8N_BASE_URL", new_url)
-    if req.n8n_api_key is not None:
+    if req.n8n_api_key is not None and req.n8n_api_key.strip():
         new_key = req.n8n_api_key.strip()
         settings.N8N_API_KEY = new_key
         _update_env_file("N8N_API_KEY", new_key)
     return SystemConfigResponse(
         n8n_base_url=settings.N8N_BASE_URL,
-        n8n_api_key=settings.N8N_API_KEY
+        n8n_api_key=""  # 读取和保存响应都不回传密钥
     )
